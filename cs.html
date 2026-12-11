@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    :root {
+      /* Impression Theme Fonts */
+      --title-font-family: "Open Sans", "Open Sans", serif;
+      --body-font-family: "Open Sans", -apple-system, sans-serif;
+      
+      /* Theme Colors */
+      --body-text-color: #FFFFFF;    /* Pure White text */
+      --accent-color: #FFFFFF;       /* Classic Deep Red accent */
+      
+      /* Typography Scaling */
+      --font-size-title: 72pt;       /* Requested 48 point title font size */
+      --font-size-body: 48px;        /* Clean readable body text size scaled for large screens */
+    }
+
+    body {
+      font-family: var(--body-font-family);
+      font-size: var(--font-size-body);
+      color: var(--body-text-color);
+      margin: 0;
+      padding: 15px; 
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      /* Optional: Dark wrapper background so white text is visible on the site canvas */
+      background-color: #1155cc; 
+      border-radius: 4px;
+    }
+
+    /* Impression Headline Style Configuration */
+    .plan-title {
+      font-family: var(--title-font-family);
+      font-size: var(--font-size-title);
+      font-weight: 700;
+      color: var(--accent-color);
+      margin-bottom: 12px;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .plan-text {
+      font-weight: 400;
+    }
+
+    .error-msg { 
+      color: #FF8A80; /* Light red error text to stand out on dark background */
+      font-style: italic; 
+    }
+  </style>
+</head>
+<body>
+
+  <div id="class-plan">Loading today's plan...</div>
+
+  <script>
+    // 1. CHOOSE YYYY-MM-DD DATE STRINGS (e.g. "2026-10-21")
+    // 2. MAKE SURE DATES DO NOT OVERLAP!
+    const planSchedule = [
+      {
+        start: "2026-12-08",
+        end: "2026-12-09",
+        title: "TODAY:",
+        text: "<ul><li>Reading</li>"+
+          "<li>Final Review</li>"+
+          "<li>Blooket/Kahoot</li>"
+      },
+      {
+        start: "2026-12-10",
+        end: "2026-12-11",
+        title: "TODAY:",
+        text: "<ul><li>Reading</li>"+
+          "<li>Website Worksheet</li>"+
+          "<li>Final Review</li>"+
+          "<li>Blooket/Kahoot</li></ul>"
+      },
+      {
+        start: "2026-12-13",
+        end: "2026-12-14",
+        title: "TODAY:",
+        text: "<ul><li>Final Questions</li>"+
+          "<li>Blooket</li></ul>"
+      },
+      {
+        start: "2026-12-15",
+        end: "2026-12-17",
+        title: "TODAY:",
+        text: "FINALS"
+      }
+    ];
+
+    function updatePlan() {
+      // Get today's local date structure formatted as YYYY-MM-DD
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      const todayStr = `${year}-${month}-${day}`;
+
+      const container = document.getElementById("class-plan");
+      
+      // Find the plan that matches today's date boundary
+      const currentPlan = planSchedule.find(plan => todayStr >= plan.start && todayStr <= plan.end);
+
+      if (currentPlan) {
+        container.innerHTML = `
+          <div class="plan-title">${currentPlan.title}</div>
+          <div>${currentPlan.text}</div>
+        `;
+      } else {
+        container.innerHTML = "<em>No specific class plan scheduled for today. Check your syllabus!</em>";
+      }
+    }
+
+    // Run the check instantly on page load
+    updatePlan();
+  </script>
+
+</body>
+</html>
