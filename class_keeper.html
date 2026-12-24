@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class Behavior Board</title>
+<meta name="description" content="A classroom behavior board: drag student cards between four behavior tiers, one tab per class. Data is saved in your browser.">
+<style>
+:root{color-scheme:light;--ink:#1f2937;--mute:#6b7280;--bg:#f3f4f6;--card:#fff;--line:#d1d5db;--blue:#2563eb;--blue-t:#dbeafe;--green:#16a34a;--green-t:#dcfce7;--yellow:#facc15;--yellow-t:#fef9c3;--red:#dc2626;--red-t:#fee2e2}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+button{font:inherit;cursor:pointer;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+h1{font-size:18px;margin:0 6px 0 0;white-space:nowrap}
+#tabs{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 300px}
+.tab{border:1px solid var(--line);background:#f9fafb;border-radius:8px 8px 0 0;padding:7px 14px;font-weight:600;color:var(--mute)}
+.tab[aria-selected=true]{background:#1f2937;border-color:#1f2937;color:#fff}
+.tab.add{border-style:dashed;background:#fff}
+#tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-weight:600}
+.btn:hover{background:#f3f4f6}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.primary:hover{background:#1d4ed8}
+.btn.danger{color:var(--red);border-color:#fca5a5}
+#status{font-size:13px;color:var(--mute);min-width:90px;text-align:right}
+#status.err{color:var(--red);font-weight:600}
+#banner{background:#fef3c7;color:#92400e;padding:6px 14px;font-size:14px;display:none}
+#board{display:flex;flex-direction:column;gap:8px;padding:10px 14px 14px;height:calc(100vh - 66px);min-height:640px}
+.tier{display:flex;flex:1 1 0;min-height:104px;border-radius:12px;overflow:hidden;border:2px solid transparent;background:var(--tint)}
+.tier[data-t="1"]{flex-grow:2.6}
+.tier.over{border-color:var(--ink);box-shadow:0 0 0 3px rgba(31,41,55,.15)}
+.label{flex:0 0 150px;background:var(--col);color:#fff;padding:12px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.tier[data-t="2"] .label{color:#422006}
+.label b{font-size:17px;line-height:1.15}
+.label span{font-size:13px;opacity:.9}
+.cards{flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;padding:10px;overflow-y:auto}
+.card{width:150px;height:34px;padding:6px 10px;background:var(--card);border-radius:8px;border-left:6px solid var(--col);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;font-size:15px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+.card:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.card.dragging{opacity:.35}
+.ghost{position:fixed;z-index:50;width:210px;height:92px;pointer-events:none;background:#fff;border-radius:14px;border-top:8px solid var(--col);box-shadow:0 14px 30px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;text-align:center;padding:8px 12px;font-weight:700;font-size:22px;line-height:1.15;transform:rotate(-2deg);overflow:hidden;word-break:break-word}
+body.is-dragging,body.is-dragging *{cursor:grabbing!important}
+.empty{margin:80px auto;max-width:460px;text-align:center;color:var(--mute)}
+.empty h2{color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);padding:0 14px 10px}
+#overlay{position:fixed;inset:0;background:rgba(17,24,39,.5);z-index:100;display:none;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:14px;padding:20px;width:min(480px,100%);box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.modal h2{margin:0 0 12px;font-size:19px}
+.modal label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+.modal input,.modal textarea{width:100%;font:inherit;background:#fff;color:var(--ink);padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.modal textarea{min-height:200px;resize:vertical}
+.modal p{margin:6px 0;color:var(--mute);font-size:14px}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.row .left{margin-right:auto}
+@media (max-width:720px){#board{height:auto}.tier{flex-direction:column;min-height:150px}.label{flex:none;flex-direction:row;align-items:center;justify-content:space-between;padding:8px 12px}}
+</style>
+
+<header>
+  <h1>Class Behavior Board</h1>
+  <div id="tabs" role="tablist" aria-label="Classes"></div>
+  <div id="tools"></div>
+  <div id="status" aria-live="polite"></div>
+</header>
+<main id="main"><div class="empty"><p>Loading your classes…</p></div></main>
+<div id="overlay"></div>
+
+<script>
+const TIERS=[
+ {name:'Demonstrated Trust',sub:'Blue',col:'var(--blue)',tint:'var(--blue-t)'},
+ {name:'Behavior OK',sub:'Green',col:'var(--green)',tint:'var(--green-t)'},
+ {name:'Improving behavior',sub:'Yellow',col:'var(--yellow)',tint:'var(--yellow-t)'},
+ {name:'In need of improvement',sub:'Red',col:'var(--red)',tint:'var(--red-t)'}
+];
+const LS='classBehaviorBoard.v1', LS_ACTIVE='classBehaviorBoard.active';
+let classes=[], activeId=null, dragging=false;
+
+const $=s=>document.querySelector(s);
+function h(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v);}for(const c of kids.flat())if(c!=null)e.append(c);return e;}
+const uid=()=>Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-4);
+const active=()=>classes.find(c=>c.id===activeId)||null;
+
+/* ---------- persistence ---------- */
+function setStatus(t,err){const s=$('#status');s.textContent=t;s.className=err?'err':'';}
+function cacheLocal(){
+  try{localStorage.setItem(LS,JSON.stringify(classes));localStorage.setItem(LS_ACTIVE,activeId||'');setStatus('Saved ✓');return true;}
+  catch(e){setStatus('Could not save: browser storage is blocked or full',true);return false;}
+}
+function save(){cacheLocal();}
+function removeClassDoc(){cacheLocal();}
+function init(){
+  try{classes=JSON.parse(localStorage.getItem(LS)||'[]');}catch(e){classes=[];}
+  if(!Array.isArray(classes))classes=[];
+  classes.sort((a,b)=>(a.pos||0)-(b.pos||0));
+  let a=null;try{a=localStorage.getItem(LS_ACTIVE);}catch(e){}
+  activeId=classes.find(c=>c.id===a)?a:(classes[0]&&classes[0].id)||null;
+  setStatus(classes.length?'Loaded ✓':'');
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
+  render();
+}
+
+/* ---------- rendering ---------- */
+function render(){
+  renderTabs();renderTools();renderBoard();
+}
+function renderTabs(){
+  const t=$('#tabs');t.replaceChildren();
+  for(const c of classes){
+    t.append(h('button',{class:'tab',role:'tab','aria-selected':c.id===activeId?'true':'false',onclick:()=>{activeId=c.id;cacheLocal();render();}},c.name));
+  }
+  t.append(h('button',{class:'tab add',onclick:dlgNewClass},'+ New class'));
+}
+function renderTools(){
+  const t=$('#tools');t.replaceChildren();
+  if(active()){
+    t.append(
+      h('button',{class:'btn primary',onclick:dlgAddStudents},'+ Add students'),
+      h('button',{class:'btn',onclick:dlgReset},'Reset all to green'),
+      h('button',{class:'btn',onclick:dlgClass},'Class settings')
+    );
+  }
+  t.append(h('button',{class:'btn',onclick:dlgBackup},'Backup'));
+}
+function renderBoard(){
+  const m=$('#main');m.replaceChildren();
+  const cls=active();
+  if(!cls){
+    m.append(h('div',{class:'empty'},h('h2',{},'Welcome'),h('p',{},'Create your first class to get started. You can paste a whole class list at once.'),h('button',{class:'btn primary',onclick:dlgNewClass},'+ New class')));
+    return;
+  }
+  const board=h('div',{id:'board'});
+  TIERS.forEach((T,i)=>{
+    const list=cls.students.filter(s=>s.t===i);
+    const cards=h('div',{class:'cards'});
+    list.forEach(s=>cards.append(cardEl(s)));
+    board.append(h('section',{class:'tier','data-t':i,style:`--col:${T.col};--tint:${T.tint}`},
+      h('div',{class:'label'},h('b',{},T.name),h('span',{},list.length+(list.length===1?' student':' students'))),cards));
+  });
+  m.append(board,h('div',{class:'hint'},'Drag a card to another tier. Tip: select a card with Tab, then use ↑ / ↓ to move it, Enter to edit. Double-click a card to rename or remove it.'));
+}
+function cardEl(s){
+  const T=TIERS[s.t];
+  const c=h('div',{class:'card',tabindex:'0','data-id':s.id,title:s.n,style:`--col:${T.col}`},s.n);
+  c.addEventListener('pointerdown',e=>onDown(e,c,s));
+  c.addEventListener('dblclick',()=>dlgEditStudent(s));
+  c.addEventListener('keydown',e=>{
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+      e.preventDefault();
+      const nt=s.t+(e.key==='ArrowUp'?-1:1);
+      if(nt<0||nt>3)return;
+      s.t=nt;save(active());render();
+      const again=document.querySelector(`.card[data-id="${s.id}"]`);if(again)again.focus();
+    }else if(e.key==='Enter'){e.preventDefault();dlgEditStudent(s);}
+  });
+  return c;
+}
+
+/* ---------- pointer events/drag & drop ---------- */
+function onDown(e,card,s){
+  if(e.button!==undefined&&e.button!==0)return;
+  const sx=e.clientX,sy=e.clientY;
+  let ghost=null,lastTier=null;
+  function move(ev){
+    const x=ev.clientX,y=ev.clientY;
+    if(!ghost){
+      if(Math.hypot(x-sx,y-sy)<6)return;
+      dragging=true;
+      ghost=h('div',{class:'ghost',style:`--col:${TIERS[s.t].col}`},s.n);
+      document.body.append(ghost);
+      card.classList.add('dragging');
+      document.body.classList.add('is-dragging');
+    }
+    ghost.style.left=(x-105)+'px';ghost.style.top=(y-46)+'px';
+    const el=document.elementFromPoint(x,y);
+    const tier=el&&el.closest?el.closest('.tier'):null;
+    if(!tier)return;
+    if(lastTier!==tier){
+      document.querySelectorAll('.tier.over').forEach(t=>t.classList.remove('over'));
+      tier.classList.add('over');lastTier=tier;
+      const T=TIERS[+tier.dataset.t];
+      ghost.style.setProperty('--col',T.col);
+    }
+    const zone=tier.querySelector('.cards');
+    let ref=null;
+    for(const c of zone.querySelectorAll('.card:not(.dragging)')){
+      const r=c.getBoundingClientRect();
+      if(y<r.top||(y<=r.bottom&&x<r.left+r.width/2)){ref=c;break;}
+    }
+    if(ref){if(card.nextSibling!==ref||card.parentNode!==zone)zone.insertBefore(card,ref);}
+    else if(card.parentNode!==zone||zone.lastChild!==card)zone.append(card);
+  }
+  function end(ev,cancel){
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',up);
+    window.removeEventListener('pointercancel',cancelH);
+    window.removeEventListener('keydown',keyH);
+    if(!ghost)return;
+    ghost.remove();document.body.classList.remove('is-dragging');
+    document.querySelectorAll('.tier.over').forEach(t=>t.classList.remove('over'));
+    setTimeout(()=>{dragging=false;},0);
+    if(cancel){render();return;}
+    const cls=active();const byId=new Map(cls.students.map(x=>[x.id,x]));
+    const next=[];
+    document.querySelectorAll('.tier').forEach(t=>{
+      const i=+t.dataset.t;
+      t.querySelectorAll('.card').forEach(c=>{const st=byId.get(c.dataset.id);if(st){st.t=i;next.push(st);}});
+    });
+    if(next.length===cls.students.length)cls.students=next;
+    save(cls);render();
+    const again=document.querySelector(`.card[data-id="${s.id}"]`);if(again)again.focus({preventScroll:true});
+  }
+  const up=ev=>end(ev,false),cancelH=ev=>end(ev,true),keyH=ev=>{if(ev.key==='Escape')end(ev,true);};
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',up);
+  window.addEventListener('pointercancel',cancelH);
+  window.addEventListener('keydown',keyH);
+}
+
+/* ---------- dialogs ---------- */
+function closeModal(){const o=$('#overlay');o.style.display='none';o.replaceChildren();}
+function openModal(title,body,buttons,focusEl){
+  const o=$('#overlay');o.replaceChildren();
+  const box=h('div',{class:'modal',role:'dialog','aria-modal':'true'},h('h2',{},title),body,h('div',{class:'row'},buttons));
+  o.append(box);o.style.display='flex';
+  o.onmousedown=e=>{if(e.target===o)closeModal();};
+  box.onkeydown=e=>{if(e.key==='Escape')closeModal();};
+  setTimeout(()=>focusEl&&focusEl.focus(),0);
+}
+const cancelBtn=()=>h('button',{class:'btn',onclick:closeModal},'Cancel');
+function parseNames(txt){return txt.split(/[\n\r,;\t]+/).map(x=>x.trim()).filter(Boolean);}
+
+function dlgNewClass(){
+  const name=h('input',{type:'text',placeholder:'e.g. Period 2 – Math',maxlength:'60'});
+  const ta=h('textarea',{placeholder:'Optional: paste student names, one per line'});
+  openModal('New class',h('div',{},h('label',{},'Class name'),name,h('label',{},'Students (optional – you can add them later)'),ta,h('p',{},'Everyone starts in “Behavior OK”.')),
+   [cancelBtn(),h('button',{class:'btn primary',onclick:()=>{
+     const n=name.value.trim();if(!n){name.focus();return;}
+     const cls={id:uid(),name:n,pos:Date.now(),students:parseNames(ta.value).map(x=>({id:uid(),n:x,t:1}))};
+     classes.push(cls);activeId=cls.id;closeModal();save(cls);render();
+   }},'Create class')],name);
+}
+function dlgAddStudents(){
+  const ta=h('textarea',{placeholder:'Maria G.\nJamal T.\nAvery K.'});
+  openModal('Add students to '+active().name,h('div',{},h('p',{},'One name per line (commas work too). You can paste a column from a spreadsheet. New students start in “Behavior OK”.'),ta),
+   [cancelBtn(),h('button',{class:'btn primary',onclick:()=>{
+     const names=parseNames(ta.value);if(!names.length){ta.focus();return;}
+     const cls=active();names.forEach(x=>cls.students.push({id:uid(),n:x,t:1}));
+     closeModal();save(cls);render();
+   }},'Add')],ta);
+}
+function dlgEditStudent(s){
+  const inp=h('input',{type:'text',maxlength:'60'});inp.value=s.n;
+  const doSave=()=>{const v=inp.value.trim();if(!v){inp.focus();return;}s.n=v;closeModal();save(active());render();};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')doSave();});
+  openModal('Edit student',h('div',{},h('label',{},'Name'),inp),
+   [h('button',{class:'btn danger left',onclick:()=>{const cls=active();cls.students=cls.students.filter(x=>x.id!==s.id);closeModal();save(cls);render();}},'Remove student'),cancelBtn(),h('button',{class:'btn primary',onclick:doSave},'Save')],inp);
+  inp.select();
+}
+function dlgClass(){
+  const cls=active();
+  const inp=h('input',{type:'text',maxlength:'60'});inp.value=cls.name;
+  const doSave=()=>{const v=inp.value.trim();if(!v){inp.focus();return;}cls.name=v;closeModal();save(cls);render();};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')doSave();});
+  openModal('Class settings',h('div',{},h('label',{},'Class name'),inp),
+   [h('button',{class:'btn danger left',onclick:()=>dlgConfirm('Delete “'+cls.name+'” and all of its students? This cannot be undone.','Delete class',()=>{
+      classes=classes.filter(c=>c.id!==cls.id);activeId=classes[0]?classes[0].id:null;removeClassDoc(cls.id);render();})},'Delete class'),
+    cancelBtn(),h('button',{class:'btn primary',onclick:doSave},'Save')],inp);
+}
+function dlgReset(){
+  dlgConfirm('Move every student in “'+active().name+'” back to Behavior OK (green)?','Reset to green',()=>{
+    const cls=active();cls.students.forEach(s=>s.t=1);save(cls);render();});
+}
+function dlgConfirm(msg,label,fn){
+  openModal('Are you sure?',h('p',{},msg),[cancelBtn(),h('button',{class:'btn primary',onclick:()=>{closeModal();fn();}},label)]);
+}
+
+function cleanImport(data){
+  const arr=Array.isArray(data)?data:(data&&data.classes);
+  if(!Array.isArray(arr))throw new Error('bad');
+  return arr.map((c,i)=>({
+    id:String(c.id||uid()),
+    name:String(c.name||'Class '+(i+1)).slice(0,60),
+    pos:Number.isFinite(c.pos)?c.pos:i,
+    students:(Array.isArray(c.students)?c.students:[]).filter(x=>x&&typeof x.n==='string'&&x.n.trim()).map(x=>({id:String(x.id||uid()),n:x.n.slice(0,60),t:[0,1,2,3].includes(x.t)?x.t:1}))
+  }));
+}
+function dlgBackup(){
+  const msg=h('p',{});
+  const file=h('input',{type:'file',accept:'application/json,.json'});
+  file.addEventListener('change',async()=>{
+    const f=file.files[0];if(!f)return;
+    try{
+      const list=cleanImport(JSON.parse(await f.text()));
+      dlgConfirm('Replace everything currently in this browser with '+list.length+' class(es) from the backup file?','Restore',()=>{
+        classes=list.sort((a,b)=>a.pos-b.pos);activeId=classes[0]?classes[0].id:null;cacheLocal();render();});
+    }catch(e){msg.textContent='That file is not a valid backup.';}
+  });
+  openModal('Backup and restore',h('div',{},
+    h('p',{},'Your classes are stored in this browser on this computer only. Clearing site data, using a private window, or switching computers will not carry them over. Download a backup now and then, and restore it anywhere.'),
+    h('div',{class:'row',style:'justify-content:flex-start'},h('button',{class:'btn primary',onclick:()=>{
+      const blob=new Blob([JSON.stringify({app:'class-behavior-board',version:1,exported:new Date().toISOString(),classes},null,2)],{type:'application/json'});
+      const a=h('a',{href:URL.createObjectURL(blob),download:'behavior-board-backup-'+new Date().toISOString().slice(0,10)+'.json'});
+      document.body.append(a);a.click();a.remove();
+    }},'Download backup')),
+    h('label',{},'Restore from a backup file'),file,msg),
+    [h('button',{class:'btn',onclick:closeModal},'Close')]);
+}
+
+init();
+</script>
+</body>
+</html>
